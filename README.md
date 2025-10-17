@@ -1,8 +1,8 @@
-# Viral Mixed Assembly Pipeline
+# Viral Mixed Assembly tool
 
 This repository provides tools to:
 
-1. **Run a mixed assembly pipeline (`run_mixed_assembly.py`)** that merges IRMA and ABACAS information, applies quality control at the sliding-window level, and restores IRMA-specific insertions relative to the reference.  
+1. **Run a mixed assembly pipeline (`run_mixed_assembly.py`)** that merges **mapping** and **ABACAS** consensus sequences, applies quality control at the sliding-window level, and restores **mapping consensus**-specific insertions relative to the reference.  
 2. **Build empirical priors (`build_priors.py`)** from large multiple-sequence alignments, used later to evaluate windows during mixed assembly.  
 3. **Remove frameshifts from an alignment with the reference (`remove_frameshifts.py`)**
 4. **Provide supporting functions** via **utils** scripts.
@@ -32,13 +32,13 @@ mixedassembly remove-frameshifts --aln consensus.aln --out corrected.fasta
 
 ## 🚀 Main Script: run_mixed_assembly.py
 
-This is the entrypoint of the pipeline. It creates a *mixed consensus sequence* by combining IRMA and ABACAS outputs, both aligned to a reference sequence, but only after performing quality control (QC) at the window level.  
+This is the entrypoint of the tool. It creates a *mixed consensus sequence* by combining mapping consensus and ABACAS output, both aligned to a reference sequence, but only after performing quality control (QC) at the window level.  
 
 ### 🔑 Inputs
 
 - `--input` → path to an alignment file (`.aln`) containing at least:  
   - the **reference sequence**  
-  - the **IRMA consensus sequence**  
+  - the **mapping consensus sequence**  
   - the **ABACAS consensus sequence**  
 
 - `--ref` → ID of the reference sequence in the alignment.  
@@ -54,14 +54,14 @@ This is the entrypoint of the pipeline. It creates a *mixed consensus sequence* 
 1. **Filter alignment by reference coordinates** → all sequences are trimmed to the reference coordinate system.  
 2. **Create overlapping windows** → sliding windows across the genome (size and overlap defined in the priors file).  
 3. **Window QC** →  
-   - Check if ABACAS window is more informative than IRMA, and if it passes some basic qc assumptions (<50 Ns,only 1 or 2 "fragments")
+   - Check if ABACAS window is more informative than mapping consensus, and if it passes some basic qc assumptions (<50 Ns,only 1 or 2 "fragments")
    - For each valid window,[compute the normalized negative log-likelihood (nLL)](readme_2.md#-methodology-build_priorspy) of the ABACAS sequence against the prior distribution. Thus, evaluating how rare is the substitution pattern in the window compared to the prior information.  
    - Compare to the `nLL_p95` threshold in the priors table.  
    - If ABACAS passes QC → keep ABACAS bases for that window.  
-   - Otherwise → keep IRMA bases.  
+   - Otherwise → keep mapping consensus bases.  
 4. **Consensus construction** → merge windows into a full consensus sequence.  
-5. **Insertion restoration** → insertions that IRMA had relative to the reference (lost when filtering by reference coordinates) are reinserted into the final consensus.  
-6. **QC reporting** → compute coverage, substitutions, and insertion metrics comparing the final mixed consensus to IRMA.  
+5. **Insertion restoration** → insertions that MAPPING had relative to the reference (lost when filtering by reference coordinates) are reinserted into the final consensus.  
+6. **QC reporting** → compute coverage, substitutions, and insertion metrics comparing the final mixed consensus to MAPPING.  
 
 ---
 
@@ -77,8 +77,8 @@ The script produces **three files** inside `--output_dir`:
    - File: `windows_trace.csv`  
    - One row per window, recording:  
      - `start`, `end` → genomic coordinates.  
-     - `MISSING_IRMA`, `MISSING_ABACAS` → counts of missing bases.  
-     - `ABACAS_MORE_INFO` → whether ABACAS has fewer missing bases than IRMA.  
+     - `MISSING_MAPPING`, `MISSING_ABACAS` → counts of missing bases.  
+     - `ABACAS_MORE_INFO` → whether ABACAS has fewer missing bases than MAPPING.  
      - `ABACAS_FRAGMENTS` → fragmentation level of ABACAS in this window (keep: 0 < n fragments < 3 ).  
      - `WINDOW_PRIOR_nLL_p95` → threshold from priors.  
      - `WINDOW_SCORE_nLL` → score of ABACAS in this window.  
@@ -86,12 +86,12 @@ The script produces **three files** inside `--output_dir`:
 
 3. **Consensus QC summary (JSON)**  
    - File: `qc.json`  
-   - Provides overall metrics comparing the IRMA consensus and the mixed consensus:  
-     - `IRMA_COVERAGE` → % of genome covered in IRMA.  
+   - Provides overall metrics comparing the MAPPING consensus and the mixed consensus:  
+     - `MAPPING_COVERAGE` → % of genome covered in MAPPING.  
      - `MIXED_COVERAGE` → % of genome covered in mixed consensus.  
-     - `IRMA_SUBSTITUTIONS` → substitutions vs. reference in IRMA.  
+     - `MAPPING_SUBSTITUTIONS` → substitutions vs. reference in MAPPING.  
      - `MIXED_SUBSTITUTIONS` → substitutions vs. reference in mixed consensus.  
-     - `EXPECTED_SUBSTITUTIONS` → expected number of substitutions, extrapolated from IRMA.  
+     - `EXPECTED_SUBSTITUTIONS` → expected number of substitutions, extrapolated from mapping.  
      - `OBS-EXP_SUBSTITUTIONS` → difference between observed and expected substitutions.  
      - `N_INSERTIONS` → number of insertions added back.  
      - `TOTAL_INSERTIONS_LENGTH` → total inserted length.  

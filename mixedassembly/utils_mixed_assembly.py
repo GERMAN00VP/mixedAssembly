@@ -7,7 +7,7 @@ This module implements helper functions that:
  - count substitutions,
  - summarize insertions,
  - perform QC reporting,
- - detect and insert IRMA insertions into a reference-coordinate consensus,
+ - detect and insert mapping consensus insertions into a reference-coordinate consensus,
  - create a consensus from window decisions,
  - create a windows DataFrame using priors and score_window (score_window is expected
    to live in utils.py and to accept full sequences and a window_profile with start/end).
@@ -121,6 +121,7 @@ def process_insertions(insertions: List[Tuple[int, str]]) -> Tuple[int, int]:
 
 def qc_process(filtered_seqs: Dict[str, str],
                ref_name:str,
+               mapp_id:str,
                mixed_seq: str,
                insertions: List[Tuple[int, str]],
                write: Any = False) -> Dict[str, Any]:
@@ -128,7 +129,7 @@ def qc_process(filtered_seqs: Dict[str, str],
     Compute QC metrics for the mixed assembly.
 
     Args:
-        filtered_seqs: dict of filtered sequences (keys expected: "01_irma", "REF ID", "ordered_REF ID")
+        filtered_seqs: dict of filtered sequences )
         ref_name: str, reference id.
         mixed_seq: mixed consensus sequence (reference-coordinate, no gaps)
         insertions: list of (ref_pos, insertion_string) that were added to mixed sequence
@@ -138,29 +139,29 @@ def qc_process(filtered_seqs: Dict[str, str],
         dict with QC metrics (or writes it to a file if write is a path)
     """
     try:
-        if "01_irma" not in filtered_seqs or ref_name not in filtered_seqs:
-            raise KeyError(f"filtered_seqs must contain keys '01_irma' and {ref_name}")
+        if ref_name not in filtered_seqs:
+            raise KeyError(f"filtered_seqs must contain {ref_name}")
 
         if not mixed_seq:
             raise ValueError("mixed_seq is empty or None")
 
         ref_len = len(mixed_seq)
-        coverage_inicial = round((len(mixed_seq) - count_missing(filtered_seqs["01_irma"])) / len(mixed_seq) * 100, 3)
+        coverage_inicial = round((len(mixed_seq) - count_missing(filtered_seqs[mapp_id])) / len(mixed_seq) * 100, 3)
         coverage_final = round((len(mixed_seq) - count_missing(mixed_seq)) / len(mixed_seq) * 100, 3)
 
         mixed_seq_substitutions = count_substitutions(ref=filtered_seqs[ref_name], seq=mixed_seq)
-        irma_substitutions = count_substitutions(filtered_seqs[ref_name], filtered_seqs["01_irma"])
+        mapp_substitutions = count_substitutions(filtered_seqs[ref_name], filtered_seqs[mapp_id])
 
         # expected substitutions scaled by coverage change
-        exp_substitutions = round((coverage_final * irma_substitutions) / coverage_inicial, 3) if coverage_inicial != 0 else float("nan")
+        exp_substitutions = round((coverage_final * mapp_substitutions) / coverage_inicial, 3) if coverage_inicial != 0 else float("nan")
         obs_vs_exp_subst = round(mixed_seq_substitutions - exp_substitutions, 3)
 
         n_insertions, length_insertions = process_insertions(insertions)
 
         res_dict = {
-            "IRMA_COVERAGE": coverage_inicial,
+            "MAPPING_CONSENSUS_COVERAGE": coverage_inicial,
             "MIXED_COVERAGE": coverage_final,
-            "IRMA_SUBSTITUTIONS": irma_substitutions,
+            "MAPPING_CONSENSUS_SUBSTITUTIONS": mapp_substitutions,
             "MIXED_SUBSTITUTIONS": mixed_seq_substitutions,
             "EXPECTED_SUBSTITUTIONS": exp_substitutions,
             "OBS-EXP_SUBSTITUTIONS": obs_vs_exp_subst,
@@ -181,9 +182,9 @@ def qc_process(filtered_seqs: Dict[str, str],
         raise
 
 
-def add_irma_insertions(irma_aln: str, ref_aln: str, final_seq: str) -> Tuple[str, List[Tuple[int, str]]]:
+def add_mapping_insertions(mapp_aln: str, ref_aln: str, final_seq: str) -> Tuple[str, List[Tuple[int, str]]]:
     """
-    Detect insertions in `irma_aln` relative to `ref_aln` (both aligned strings, with '-' gaps),
+    Detect insertions in `mapp_aln` relative to `ref_aln` (both aligned strings, with '-' gaps),
     and insert those insertions into `final_seq` (which must be in reference coordinates, i.e. the
     same length as the number of non-gap positions in ref_aln).
 
@@ -196,8 +197,8 @@ def add_irma_insertions(irma_aln: str, ref_aln: str, final_seq: str) -> Tuple[st
     """
     try:
         # Basic checks
-        if len(irma_aln) != len(ref_aln):
-            raise ValueError("irma_aln and ref_aln must have the same length (aligned with gaps).")
+        if len(mapp_aln) != len(ref_aln):
+            raise ValueError("mapp_aln and ref_aln must have the same length (aligned with gaps).")
 
         # Count non-gap positions in reference (this must match len(final_seq))
         ref_non_gap_count = sum(1 for c in ref_aln if c != '-')
@@ -206,7 +207,7 @@ def add_irma_insertions(irma_aln: str, ref_aln: str, final_seq: str) -> Tuple[st
                 f"final_seq length ({len(final_seq)}) must equal number of non-gap positions in ref_aln ({ref_non_gap_count})."
             )
 
-        # Collect insertions from irma relative to ref
+        # Collect insertions from mapp relative to ref
         insertions: List[Tuple[int, str]] = []
         ref_pos = -1   # index in ungapped reference of the last reference base seen (-1 if none yet)
         pos = 0
@@ -217,12 +218,12 @@ def add_irma_insertions(irma_aln: str, ref_aln: str, final_seq: str) -> Tuple[st
             if ref_aln[pos] != '-':
                 ref_pos += 1
 
-            # If we find a run where ref has '-' but irma has bases -> insertion in irma
-            if ref_aln[pos] == '-' and irma_aln[pos] != '-':
+            # If we find a run where ref has '-' but mapp has bases -> insertion in mapp
+            if ref_aln[pos] == '-' and mapp_aln[pos] != '-':
                 ins_chars: List[str] = []
-                # collect contiguous insertion characters while ref_aln is '-' and irma_aln is not '-'
-                while pos < L and ref_aln[pos] == '-' and irma_aln[pos] != '-':
-                    ins_chars.append(irma_aln[pos])
+                # collect contiguous insertion characters while ref_aln is '-' and mapp_aln is not '-'
+                while pos < L and ref_aln[pos] == '-' and mapp_aln[pos] != '-':
+                    ins_chars.append(mapp_aln[pos])
                     pos += 1
                 insertion = ''.join(ins_chars)
                 insertions.append((ref_pos, insertion))
@@ -253,31 +254,31 @@ def add_irma_insertions(irma_aln: str, ref_aln: str, final_seq: str) -> Tuple[st
         return final_with_insertions, insertions
 
     except Exception:
-        logger.exception("add_irma_insertions failed")
+        logger.exception("add_mapping_insertions failed")
         raise
 
 
-def create_consensus(abacas_seq: str, irma_seq: str, window_df: pd.DataFrame) -> str:
+def create_consensus(abacas_seq: str, mapp_seq: str, window_df: pd.DataFrame) -> str:
     """
     Create consensus sequence based on window selections.
 
     The function expects two sequences of the same length (reference coordinate).
     For each window, if WINDOW_QC_PASSED is True the base from abacas_seq is used for that window,
-    otherwise the base from irma_seq is used. Windows may overlap; ABACAS takes priority where windows
+    otherwise the base from mapp_seq is used. Windows may overlap; ABACAS takes priority where windows
     indicate ABACAS support since we fill windows in order and fallback to ABACAS when positions are
     not filled.
 
     Args:
         abacas_seq: ABACAS sequence (reference-coordinate)
-        irma_seq: IRMA sequence (reference-coordinate)
+        mapp_seq: mapping consensus sequence (reference-coordinate)
         window_df: DataFrame with columns ['start', 'end', 'WINDOW_QC_PASSED'] (or similar)
 
     Returns:
         consensus sequence (string)
     """
     try:
-        if len(abacas_seq) != len(irma_seq):
-            raise ValueError("ABACAS and IRMA sequences must have the same length")
+        if len(abacas_seq) != len(mapp_seq):
+            raise ValueError("ABACAS and mapp sequences must have the same length")
 
         seq_length = len(abacas_seq)
         consensus = [''] * seq_length  # Initialize empty consensus
@@ -294,7 +295,7 @@ def create_consensus(abacas_seq: str, irma_seq: str, window_df: pd.DataFrame) ->
                 raise ValueError(f"Invalid window coordinates: {start}-{end}")
 
             # Select sequence based on source
-            selected_seq = abacas_seq if source else irma_seq
+            selected_seq = abacas_seq if source else mapp_seq
 
             # Fill consensus for this window
             for pos in range(start, end):
@@ -323,7 +324,7 @@ def create_windows_df(windows: List[Tuple[int, int]],
 
     Args:
         windows: list of (start,end) tuples (reference coordinates)
-        filtered_seqs: dict with keys "01_irma" and "ordered_REF ID" (both are reference-coordinate strings)
+        filtered_seqs: dict with keys mapp_id and "ordered_REF ID" (both are reference-coordinate strings)
         prior_table: DataFrame with prior rows where .profile is an iterable distribution and .nLL_p95 exists
 
     Returns:
@@ -334,19 +335,19 @@ def create_windows_df(windows: List[Tuple[int, int]],
     for window in windows:
         start, end = window
         # slice sequences for diagnostics
-        irma = filtered_seqs["01_irma"][start:end]
+        mapp = filtered_seqs[mapp_id][start:end]
         abacas_name = str(np.array([id for id in filtered_seqs.keys()])[np.array(["ordered" in id for id in filtered_seqs.keys()])][0])
         abacas = filtered_seqs[abacas_name][start:end]
-        missing_irma = count_missing(irma)
+        missing_mapp= count_missing(mapp)
         missing_abacas = count_missing(abacas)
         abacas_fragments = how_fragmented(abacas)
 
         window_dict = {
             "start": start,
             "end": end,
-            "MISSING_IRMA": missing_irma,
+            "MISSING_mapp": missing_mapp,
             "MISSING_ABACAS": missing_abacas,
-            "ABACAS_MORE_INFO": missing_irma > missing_abacas,
+            "ABACAS_MORE_INFO": missing_mapp > missing_abacas,
             "ABACA_FRAGMENTS": f"{abacas_fragments}",
             "WINDOW_PRIOR_nLL_p95": "",
             "WINDOW_SCORE_nLL": "",
@@ -355,7 +356,7 @@ def create_windows_df(windows: List[Tuple[int, int]],
 
         try:
             # Apply the same filter logic (as you wrote): require limited fragmentation and abacas provides more info
-            if (abacas_fragments in [1, 2] and (missing_irma > missing_abacas)) and missing_abacas < 50:
+            if (abacas_fragments in [1, 2] and (missing_mapp > missing_abacas)) and missing_abacas < 50:
                 prior = prior_table.loc[prior_table["start"] == start]
                 if prior.empty:
                     logger.warning("No prior found for window start=%s; skipping scoring", start)

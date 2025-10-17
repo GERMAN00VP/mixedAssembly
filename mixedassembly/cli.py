@@ -1,48 +1,52 @@
 #!/usr/bin/env python3
 """
-Command-line interface for MixedAssembly package.
-Handles subcommands: remove-frameshifts, build-priors, run-mixed-assembly
+MixedAssembly CLI
 """
 import argparse
 import sys
+from . import __version__
 from . import remove_frameshifts as rf
 from . import build_priors as bp
 from . import run_mixed_assembly as rma
 
+
 def main(argv=None):
-    """
-    Entry point for the mixedassembly CLI.
-    """
     argv = argv if argv is not None else sys.argv[1:]
 
-    parser = argparse.ArgumentParser(
-        prog="mixedassembly",
-        description="MixedAssembly: tools for consensus sequence assembly and frameshift correction"
-    )
-    subparsers = parser.add_subparsers(
-        title="subcommands",
-        description="Available commands",
-        dest="command",
-        required=True
-    )
+    # si el usuario no da subcomando o pide --help general
+    if len(argv) == 0 or argv[0] in ("-h", "--help"):
+        print(f"""
+MixedAssembly {__version__}
 
-    # ---- Subcommands ----
-    subparsers.add_parser("remove-frameshifts", help="Remove frameshifts from an alignment")
-    subparsers.add_parser("build-priors", help="Build priors parquet file")
-    subparsers.add_parser("run-mixed-assembly", help="Run mixed assembly pipeline")
+Usage:
+  mixedassembly <subcommand> [options]
 
-    # Parse hasta el primer subcomando, todo lo demás va como extra
-    args, extra = parser.parse_known_args(argv)
+Available subcommands:
+  remove-frameshifts   Remove frameshifts from an alignment
+  build-priors         Build priors parquet file
+  run-mixed-assembly   Run mixed assembly pipeline
 
-    # Dispatch a la función main() de cada subcomando pasando extra
-    if args.command == "remove-frameshifts":
-        sys.exit(rf.main(extra))
-    elif args.command == "build-priors":
-        sys.exit(bp.main(extra))
-    elif args.command == "run-mixed-assembly":
-        sys.exit(rma.main(extra))
+Use 'mixedassembly <subcommand> -h' for details on each one.
+""")
+        sys.exit(0)
+
+    if argv[0] in ("--version", "-v", "-V"):
+        print(f"mixedassembly {__version__}")
+        sys.exit(0)
+
+    # delegar completamente al módulo correspondiente
+    subcmd = argv[0]
+    subargs = argv[1:]
+
+    if subcmd == "remove-frameshifts":
+        sys.exit(rf.main(subargs))
+    elif subcmd == "build-priors":
+        sys.exit(bp.main(subargs))
+    elif subcmd == "run-mixed-assembly":
+        sys.exit(rma.main(subargs))
     else:
-        parser.print_help()
+        print(f"Unknown command: {subcmd}")
+        print("Use 'mixedassembly --help' for available commands.")
         sys.exit(1)
 
 

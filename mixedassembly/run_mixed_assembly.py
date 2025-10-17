@@ -15,7 +15,7 @@ This script performs:
  3) creates sliding windows (sliding_windows from utils.py)
  4) scores windows and decides QC (create_windows_df)
  5) builds consensus from windows (create_consensus)
- 6) re-inserts IRMA insertions removed by initial filtering (add_irma_insertions)
+ 6) re-inserts mapping consensus insertions removed by initial filtering (add_mapping_insertions)
  7) writes results: windows_trace.csv, final fasta and qc.json
 """
 import argparse
@@ -24,12 +24,13 @@ import sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
+import re
 
 # Import helper functions from the package modules
 from .utils_mixed_assembly import (
     create_windows_df,
     create_consensus,
-    add_irma_insertions,
+    add_mapping_insertions,
     qc_process,
     logger as um_logger
 )
@@ -106,20 +107,22 @@ def main(argv: list[str] = None) -> int:
         logger.info("Windows trace written to %s", window_csv)
 
         # Create mixed consensus
-        logger.info("Creating mixed consensus from ABACAS and IRMA sequences")
+        logger.info("Creating mixed consensus from ABACAS and Mapping sequences")
         abacas_key = "ordered_" + ref_id  # as in your code
-        irma_key = "01_irma"
-        if abacas_key not in filtered_seqs or irma_key not in filtered_seqs:
-            logger.error("Expected keys %s and %s in filtered_seqs", abacas_key, irma_key)
+
+        mapping_key =  str(np.array(ids)[np.array([ None==re.match(pattern=f".+{ref_id}.*",string=iiid) for iiid in ids])][0])
+
+        if abacas_key not in filtered_seqs or mapping_key not in filtered_seqs:
+            logger.error("Expected keys %s and %s in filtered_seqs", abacas_key, mapping_key)
             sys.exit(2)
 
         cons = create_consensus(abacas_seq=filtered_seqs[abacas_key],
-                                irma_seq=filtered_seqs[irma_key],
+                                mapp_seq=filtered_seqs[mapping_key],
                                 window_df=window_df)
 
-        # Insert IRMA insertions found in the original aligned IRMA vs REF
-        logger.info("Detecting and re-inserting IRMA insertions removed by filtering")
-        final_with_ins, insertions = add_irma_insertions(irma_aln=original_seqs[irma_key],
+        # Insert mapping consensus insertions found in the original aligned mapping cons vs REF
+        logger.info("Detecting and re-inserting mapping consensus insertions removed by filtering")
+        final_with_ins, insertions = add_mapping_insertions(mapp_aln=original_seqs[mapping_key],
                                                          ref_aln=original_seqs[ref_id],
                                                          final_seq=cons)
 
@@ -138,13 +141,13 @@ def main(argv: list[str] = None) -> int:
 
         # Perform QC and write qc.json
         qc_path = output_dir / "qc.json"
-        qc_process(filtered_seqs=filtered_seqs, mixed_seq=cons, insertions=insertions, write=str(qc_path),ref_name=ref_id)
+        qc_process(filtered_seqs=filtered_seqs, mixed_seq=cons, insertions=insertions, write=str(qc_path),ref_name=ref_id,mapp_id=mapping_key)
 
         logger.info("QC written to %s", qc_path)
-        logger.info("Pipeline finished successfully")
+        logger.info("Mixedassembly tool finished successfully")
 
     except Exception as e:
-        logger.exception("Pipeline failed: %s", e)
+        logger.exception("Mixedassembly tool failed: %s", e)
         sys.exit(1)
 
 
