@@ -316,7 +316,9 @@ def create_consensus(abacas_seq: str, mapp_seq: str, window_df: pd.DataFrame) ->
 
 def create_windows_df(windows: List[Tuple[int, int]],
                       filtered_seqs: Dict[str, str],
-                      prior_table: pd.DataFrame) -> pd.DataFrame:
+                      prior_table: pd.DataFrame,
+                      mapp_id:str,
+                      abacas_id:str) -> pd.DataFrame:
     """
     For each window compute QC statistics and compare window score against prior.
     Uses score_window (imported from utils.py) which must accept full sequence (not sliced)
@@ -336,8 +338,8 @@ def create_windows_df(windows: List[Tuple[int, int]],
         start, end = window
         # slice sequences for diagnostics
         mapp = filtered_seqs[mapp_id][start:end]
-        abacas_name = str(np.array([id for id in filtered_seqs.keys()])[np.array(["ordered" in id for id in filtered_seqs.keys()])][0])
-        abacas = filtered_seqs[abacas_name][start:end]
+        abacas_id = str(np.array([id for id in filtered_seqs.keys()])[np.array(["ordered" in id for id in filtered_seqs.keys()])][0])
+        abacas = filtered_seqs[abacas_id][start:end]
         missing_mapp= count_missing(mapp)
         missing_abacas = count_missing(abacas)
         abacas_fragments = how_fragmented(abacas)
@@ -368,7 +370,7 @@ def create_windows_df(windows: List[Tuple[int, int]],
                     }
 
                     # score_window expects the full sequence and uses window_profile["start"] internally
-                    window_score = score_window(seq=filtered_seqs[abacas_name],
+                    window_score = score_window(seq=filtered_seqs[abacas_id],
                                                 window_profile=window_profile)['nLL']
 
                     window_dict["WINDOW_PRIOR_nLL_p95"] = prior.nLL_p95.values[0]

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mixedassembly
-Version: 0.2.0
+Version: 0.2.1
 Summary: Tools for consensus sequences mixing and frameshift correction (mixedAssembly)
 Home-page: https://github.com/GERMAN00VP/mixedAssembly/tree/viralrecon_version
 Author: Germán Vallejo Palma

@@ -85,7 +85,12 @@ def main(argv: list[str] = None) -> int:
         ids, seqs = load_alignment(str(input_path))
         original_seqs = {ids[index]: seqs[index] for index in range(len(ids))}
 
-        if ref_id not in ids:
+        # Obtain the ref, mapping consensus and abacas consensus sequence ids
+        ref_key,mapping_key,abacas_key =  ids
+
+        logger.info(f"Sequences loaded ids are:\n- REF: {ids[0]}\n- Mapping consensus: {ids[1]}\n- ABACAS consensus: {ids[2]}")
+        
+        if ref_id != ref_key:
             logger.error("Reference id '%s' not found in alignment IDs", ref_id)
             sys.exit(2)
 
@@ -100,7 +105,8 @@ def main(argv: list[str] = None) -> int:
 
         # Create windows df based on priors and scores
         logger.info("Scoring windows and creating windows dataframe")
-        window_df = create_windows_df(windows, filtered_seqs, prior_table=prior_table)
+        window_df = create_windows_df(windows, filtered_seqs, prior_table=prior_table,
+                                      mapp_id=mapping_key,abacas_id=abacas_key)
 
         window_csv = output_dir / "windows_trace.csv"
         window_df.to_csv(window_csv, index=False)
@@ -108,14 +114,7 @@ def main(argv: list[str] = None) -> int:
 
         # Create mixed consensus
         logger.info("Creating mixed consensus from ABACAS and Mapping sequences")
-        abacas_key = "ordered_" + ref_id  # as in your code
-
-        mapping_key =  str(np.array(ids)[np.array([ None==re.match(pattern=f".+{ref_id}.*",string=iiid) for iiid in ids])][0])
-
-        if abacas_key not in filtered_seqs or mapping_key not in filtered_seqs:
-            logger.error("Expected keys %s and %s in filtered_seqs", abacas_key, mapping_key)
-            sys.exit(2)
-
+        
         cons = create_consensus(abacas_seq=filtered_seqs[abacas_key],
                                 mapp_seq=filtered_seqs[mapping_key],
                                 window_df=window_df)
